@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/metatube-community/metatube-sdk-go/provider/fanza/internal/searchparse"
+	"github.com/metatube-community/metatube-sdk-go/provider/fanza/internal/search"
 )
 
 func TestMovieSearchKeywords(t *testing.T) {
@@ -57,13 +57,18 @@ func TestSearchMovieVariants(t *testing.T) {
 				queries = append(queries, strings.SplitN(parts[1], "/", 2)[0])
 				index := len(queries) - 1
 				require.Less(t, index, len(tt.pages))
-				var resp searchparse.ResponseWrapper
+				var resp search.ResponseWrapper
 				for _, id := range tt.pages[index] {
-					resp.BackendResponse.Contents.Data = append(resp.BackendResponse.Contents.Data, searchparse.Product{
+					resp.BackendResponse.Contents.Data = append(resp.BackendResponse.Contents.Data, search.Product{
 						ContentID: id, Title: "title", DetailURL: "https://video.dmm.co.jp/av/content/?id=" + id,
 					})
 				}
-				data, err := json.Marshal([]any{resp})
+				// Keep coverage for RSC rows that exceed bufio.Scanner's default limit.
+				padding := ""
+				if tt.name == "exact-first" {
+					padding = strings.Repeat("x", 128*1024)
+				}
+				data, err := json.Marshal([]any{resp, padding})
 				require.NoError(t, err)
 				line, err := json.Marshal("0:" + string(data) + "\n")
 				require.NoError(t, err)
