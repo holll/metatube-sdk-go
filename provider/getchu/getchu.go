@@ -84,16 +84,30 @@ func (gcu *Getchu) GetMovieInfoByURL(raw string) (*model.MovieInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := gcu.ClonedCollector()
+	doc, final, err := visitDocument(gcu.ClonedCollector(), raw)
+	if err != nil {
+		return nil, err
+	}
+	if challenge(doc) {
+		return nil, ErrChallenge
+	}
+	id, err := gcu.ParseMovieIDFromURL(final.String())
+	if err != nil {
+		return nil, err
+	}
+	if id != requestedID {
+		return nil, provider.ErrInfoNotFound
+	}
+	return parseDownload(doc, final, id, gcu)
+}
+
+func visitDocument(c *colly.Collector, raw string) (*goquery.Document, *url.URL, error) {
 	var doc *goquery.Document
 	var final *url.URL
 	var responseErr error
 	c.OnResponse(func(r *colly.Response) {
 		final = r.Request.URL
 		doc, responseErr = goquery.NewDocumentFromReader(bytes.NewReader(r.Body))
-		if responseErr == nil && challenge(doc) {
-			responseErr = ErrChallenge
-		}
 	})
 	c.OnError(func(r *colly.Response, err error) {
 		responseErr = err
@@ -108,21 +122,18 @@ func (gcu *Getchu) GetMovieInfoByURL(raw string) (*model.MovieInfo, error) {
 	})
 	visitErr := c.Visit(raw)
 	if responseErr != nil {
-		return nil, responseErr
+		return nil, nil, responseErr
 	}
 	if visitErr != nil {
-		return nil, visitErr
+		return nil, nil, visitErr
 	}
 	if doc == nil || final == nil {
-		return nil, provider.ErrIncompleteMetadata
+		return nil, nil, provider.ErrIncompleteMetadata
 	}
-	id, err := gcu.ParseMovieIDFromURL(final.String())
-	if err != nil {
-		return nil, err
-	}
-	if id != requestedID {
-		return nil, provider.ErrInfoNotFound
-	}
+	return doc, final, nil
+}
+
+func parseDownload(doc *goquery.Document, final *url.URL, id string, gcu *Getchu) (*model.MovieInfo, error) {
 	if canonical, ok := doc.Find(`meta[property="og:url"]`).First().Attr("content"); ok {
 		u, e := url.Parse(strings.TrimSpace(canonical))
 		if e != nil {
