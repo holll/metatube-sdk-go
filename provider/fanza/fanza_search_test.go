@@ -35,18 +35,23 @@ func TestMovieSearchKeywords(t *testing.T) {
 
 func TestSearchMovieVariants(t *testing.T) {
 	for _, tt := range []struct {
-		name    string
-		keyword string
-		pages   [][]string
-		queries []string
-		wantIDs []string
+		name       string
+		keyword    string
+		pages      [][]string
+		queries    []string
+		wantIDs    []string
+		detailID   string
+		detailBody string
 	}{
-		{"exact-first", "SSIS-001", [][]string{{"ssis00001"}}, []string{"ssis00001#"}, []string{"ssis00001"}},
-		{"ignore-near-match", "SSIS-001", [][]string{{"ssis00002"}, {"ssis00001", "ssis00003"}}, []string{"ssis00001#", "ssis001"}, []string{"ssis00001"}},
-		{"third-variant", "SSIS-001", [][]string{nil, nil, {"ssis00001"}}, []string{"ssis00001#", "ssis001", "ssis1"}, []string{"ssis00001"}},
-		{"bounded-miss", "SSIS-001", [][]string{{"ssis00002"}, nil, {"ssis00003"}}, []string{"ssis00001#", "ssis001", "ssis1"}, nil},
-		{"compact-original-first", "ssis001", [][]string{{"ssis00001"}}, []string{"ssis001"}, []string{"ssis00001"}},
-		{"title-search-unchanged", "作品名", [][]string{{"ssis00001", "ssis00002"}}, []string{"作品名"}, []string{"ssis00001", "ssis00002"}},
+		{"exact-first", "SSIS-001", [][]string{{"ssis00001"}}, []string{"ssis00001#"}, []string{"ssis00001"}, "", ""},
+		{"ignore-near-match", "SSIS-001", [][]string{{"ssis00002"}, {"ssis00001", "ssis00003"}}, []string{"ssis00001#", "ssis001"}, []string{"ssis00001"}, "", ""},
+		{"third-variant", "SSIS-001", [][]string{nil, nil, {"ssis00001"}}, []string{"ssis00001#", "ssis001", "ssis1"}, []string{"ssis00001"}, "", ""},
+		{"bounded-miss", "SSIS-001", [][]string{{"ssis00002"}, nil, {"ssis00003"}}, []string{"ssis00001#", "ssis001", "ssis1"}, nil, "ssis001", `{"data":{"ppvContent":null}}`},
+		{"compact-original-first", "ssis001", [][]string{{"ssis00001"}}, []string{"ssis001"}, []string{"ssis00001"}, "", ""},
+		{"title-search-unchanged", "作品名", [][]string{{"ssis00001", "ssis00002"}}, []string{"作品名"}, []string{"ssis00001", "ssis00002"}, "", ""},
+		{"title-miss-skips-detail", "作品名", [][]string{nil}, []string{"作品名"}, nil, "", ""},
+		{"amateur-detail-fallback", "SD-008", [][]string{{"sd00009"}, nil, nil}, []string{"sd00008#", "sd008", "sd8"}, []string{"sd008"}, "sd008", `{"data":{"ppvContent":{"id":"sd008","floor":"AMATEUR","title":"title"}}}`},
+		{"reject-different-detail-id", "SD-008", [][]string{nil, nil, nil}, []string{"sd00008#", "sd008", "sd8"}, nil, "sd008", `{"data":{"ppvContent":{"id":"sd00008","floor":"AMATEUR","title":"title"}}}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := New()
@@ -75,9 +80,34 @@ func TestSearchMovieVariants(t *testing.T) {
 				body := `<html><script>self.__next_f = [[0], [1,` + string(line) + `]];</script></html>`
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 			}))
+			var detailCalls int
+			p.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				detailCalls++
+				require.NotEmpty(t, tt.detailID, "unexpected detail lookup")
+				assert.Equal(t, tt.queries, queries, "detail lookup must follow search")
+				assert.Equal(t, "https://api.video.dmm.co.jp/graphql", r.URL.String())
+				var request struct {
+					Variables struct {
+						ID        string `json:"id"`
+						IsAmateur bool   `json:"isAmateur"`
+					} `json:"variables"`
+				}
+				require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
+				assert.Equal(t, tt.detailID, request.Variables.ID)
+				assert.True(t, request.Variables.IsAmateur)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tt.detailBody)), Request: r}, nil
+			})
 			results, err := p.SearchMovie(tt.keyword)
 			require.NoError(t, err)
 			assert.Equal(t, tt.queries, queries)
+			if tt.detailID != "" {
+				assert.Equal(t, 1, detailCalls)
+				if len(tt.wantIDs) > 0 {
+					require.Len(t, results, 1)
+					assert.Equal(t, "SD-008", results[0].Number)
+					assert.Equal(t, "https://video.dmm.co.jp/amateur/content/?id=sd008", results[0].Homepage)
+				}
+			}
 			var ids []string
 			for _, r := range results {
 				ids = append(ids, r.ID)

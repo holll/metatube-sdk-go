@@ -640,13 +640,13 @@ func movieSearchKeywords(keyword string) []string {
 }
 
 func (fz *FANZA) SearchMovie(keyword string) ([]*model.MovieSearchResult, error) {
-	isNumber := movieSearchNumberRe.MatchString(strings.ToLower(keyword))
+	parts := movieSearchNumberRe.FindStringSubmatch(strings.ToLower(keyword))
 	for _, candidate := range movieSearchKeywords(keyword) {
 		results, err := fz.searchMovieNext(candidate)
 		if err != nil {
 			return nil, err
 		}
-		if isNumber {
+		if parts != nil {
 			// 搜索页可能只返回相似番号，必须校验后再决定是否停止重试。
 			matched := results[:0]
 			for _, result := range results {
@@ -658,6 +658,16 @@ func (fz *FANZA) SearchMovie(keyword string) ([]*model.MovieSearchResult, error)
 		}
 		if len(results) > 0 {
 			return results, nil
+		}
+	}
+	if parts != nil {
+		// Some amateur titles are available by content ID even when search has no match.
+		id := parts[1] + parts[2] // preserve the leading zeros, e.g. SD-008 -> sd008.
+		info, err := fz.getDigitalMovieInfoByURL(fmt.Sprintf(movieDigitalAmateurURL, id))
+		if err == nil && strings.EqualFold(info.ID, id) && number.Equivalent(keyword, info.Number) {
+			if result := info.ToSearchResult(); result.IsValid() {
+				return []*model.MovieSearchResult{result}, nil
+			}
 		}
 	}
 	return nil, nil
