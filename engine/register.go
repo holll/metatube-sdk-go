@@ -33,6 +33,7 @@ import (
 	_ "github.com/metatube-community/metatube-sdk-go/provider/jav321"
 	_ "github.com/metatube-community/metatube-sdk-go/provider/javbus"
 	_ "github.com/metatube-community/metatube-sdk-go/provider/javfree"
+	_ "github.com/metatube-community/metatube-sdk-go/provider/javst"
 	_ "github.com/metatube-community/metatube-sdk-go/provider/javtrailers"
 	_ "github.com/metatube-community/metatube-sdk-go/provider/javxxx"
 	_ "github.com/metatube-community/metatube-sdk-go/provider/kin8tengoku"
