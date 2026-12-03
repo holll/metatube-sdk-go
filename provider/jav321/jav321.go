@@ -2,7 +2,7 @@ package jav321
 
 import (
 	"fmt"
-	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"path"
 	"regexp"
@@ -17,14 +17,12 @@ import (
 	"github.com/metatube-community/metatube-sdk-go/common/parser"
 	"github.com/metatube-community/metatube-sdk-go/model"
 	"github.com/metatube-community/metatube-sdk-go/provider"
-	"github.com/metatube-community/metatube-sdk-go/provider/internal/dmmcover"
 	"github.com/metatube-community/metatube-sdk-go/provider/internal/scraper"
 )
 
 var (
 	_ provider.MovieProvider = (*JAV321)(nil)
 	_ provider.MovieSearcher = (*JAV321)(nil)
-	_ provider.ConfigSetter  = (*JAV321)(nil)
 )
 
 const (
@@ -40,28 +38,32 @@ const (
 
 type JAV321 struct {
 	*scraper.Scraper
-	hdCover *dmmcover.Updater
+	search *scraper.Scraper
 }
 
 func New() *JAV321 {
-	return &JAV321{
-		Scraper: scraper.NewDefaultScraper(Name, baseURL, Priority, language.Japanese),
-		hdCover: dmmcover.New(nil),
-	}
+	detail := scraper.NewDefaultScraper(Name, baseURL, Priority, language.Japanese)
+	detailCollector := detail.ClonedCollector()
+	search := scraper.NewDefaultScraper(Name, baseURL, Priority, language.Japanese,
+		scraper.WithUserAgent(detailCollector.UserAgent), scraper.WithDisableRedirects())
+	// Share the session, not the redirect policy.
+	jar, _ := cookiejar.New(nil)
+	detailCollector.SetCookieJar(jar)
+	search.ClonedCollector().SetCookieJar(jar)
+	return &JAV321{Scraper: detail, search: search}
 }
-
-func (jav *JAV321) SetConfig(config provider.Config) error { return jav.hdCover.SetConfig(config) }
 
 func (jav *JAV321) SetProxy(raw string) error {
 	if err := jav.Scraper.SetProxy(raw); err != nil {
 		return err
 	}
-	return jav.hdCover.SetProxy(raw)
+	return jav.search.SetProxy(raw)
 }
 
 func (jav *JAV321) SetRequestTimeout(_ time.Duration) {
-	jav.Scraper.SetRequestTimeout(10 * time.Second)
-	jav.hdCover.SetRequestTimeout(10 * time.Second)
+	const timeout = 10 * time.Second
+	jav.Scraper.SetRequestTimeout(timeout)
+	jav.search.SetRequestTimeout(timeout)
 }
 
 func (jav *JAV321) GetMovieInfoByID(id string) (info *model.MovieInfo, err error) {
@@ -225,9 +227,6 @@ func (jav *JAV321) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err 
 	})
 
 	err = c.Visit(info.Homepage)
-	if err == nil {
-		jav.hdCover.Update(info)
-	}
 	return
 }
 
@@ -239,11 +238,7 @@ func (jav *JAV321) NormalizeMovieKeyword(keyword string) string {
 }
 
 func (jav *JAV321) SearchMovie(keyword string) (results []*model.MovieSearchResult, err error) {
-	c := jav.ClonedCollector()
-	c.ParseHTTPErrorResponse = true
-	c.SetRedirectHandler(func(req *http.Request, via []*http.Request) error {
-		return http.ErrUseLastResponse
-	})
+	c := jav.search.ClonedCollector()
 
 	c.OnResponse(func(r *colly.Response) {
 		var loc *url.URL

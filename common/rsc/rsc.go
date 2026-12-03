@@ -4,7 +4,6 @@ package rsc
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -16,12 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/antchfx/htmlquery"
-	"github.com/robertkrimen/otto"
-
-	"github.com/metatube-community/metatube-sdk-go/common/js"
 )
 
 // rowHeaderRe matches a row header, capturing the length of length-prefixed rows.
@@ -34,59 +29,51 @@ func ExtractNextPayload(page []byte) (string, error) {
 		return "", err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	var data string
-	if err = js.RunVM(ctx, func(vm *otto.Otto) error {
-		if _, err := vm.Run(`var self = { __next_f: [] };`); err != nil {
-			return err
-		}
-		// Other scripts may depend on browser APIs.
-		for _, script := range htmlquery.Find(doc, `//script[not(@src)][contains(., "self.__next_f")]`) {
-			if _, err := vm.Run(htmlquery.InnerText(script)); err != nil {
-				return err
-			}
-		}
-		v, err := vm.Run(`JSON.stringify(self.__next_f)`)
-		if err != nil {
-			return err
-		}
-		data = v.String()
-		return nil
-	}); err != nil {
-		return "", err
-	}
-
-	var chunks []any
-	if err = json.Unmarshal([]byte(data), &chunks); err != nil {
-		return "", err
-	}
-
-	// Only text and binary chunks carry the payload.
 	var b strings.Builder
-	for _, chunk := range chunks {
-		c, ok := chunk.([]any)
-		if !ok || len(c) != 2 {
-			continue
-		}
-		data, ok := c[1].(string)
-		if !ok {
-			continue
-		}
-		switch c[0] {
-		case float64(1):
-			b.WriteString(data)
-		case float64(3):
-			raw, err := base64.StdEncoding.DecodeString(data)
-			if err != nil {
-				return "", err
+	for _, script := range htmlquery.Find(doc, `//script[not(@src)][contains(., "self.__next_f")]`) {
+		code := strings.TrimSpace(htmlquery.InnerText(script))
+		for {
+			prefix := nextFlightPushRe.FindStringIndex(code)
+			if prefix == nil {
+				break
 			}
-			b.Write(raw)
+			code = code[prefix[1]:]
+			dec := json.NewDecoder(strings.NewReader(code))
+			var chunk []any
+			if err := dec.Decode(&chunk); err != nil {
+				return "", fmt.Errorf("rsc: decode flight chunk: %w", err)
+			}
+			code = strings.TrimSpace(code[dec.InputOffset():])
+			if !strings.HasPrefix(code, ")") {
+				return "", errors.New("rsc: unterminated flight push")
+			}
+			// Next.js may emit the bootstrap and form-state pushes in one script.
+			code = strings.TrimSpace(code[1:])
+			rest, more := strings.CutPrefix(code, ";")
+			if len(chunk) == 2 {
+				if data, ok := chunk[1].(string); ok {
+					switch chunk[0] {
+					case float64(1):
+						b.WriteString(data)
+					case float64(3):
+						raw, err := base64.StdEncoding.DecodeString(data)
+						if err != nil {
+							return "", err
+						}
+						b.Write(raw)
+					}
+				}
+			}
+			if !more {
+				break
+			}
+			code = strings.TrimSpace(rest)
 		}
 	}
 	return b.String(), nil
 }
+
+var nextFlightPushRe = regexp.MustCompile(`^(?:self\.__next_f|\(\s*self\.__next_f\s*=\s*self\.__next_f\s*\|\|\s*\[\s*\]\s*\))\.push\s*\(`)
 
 var (
 	// ErrNotFound means no object in the payload matches.
@@ -109,7 +96,7 @@ func FindObject(payload string, v any, opts ...Option) error {
 	}
 
 	fields := jsonFieldNames(v)
-	if len(fields) == 0 && len(o.keys) == 0 {
+	if len(fields) == 0 && len(o.keys) == 0 && len(o.filters) == 0 {
 		return fmt.Errorf("rsc: no fields or keys to match for %T", v)
 	}
 	bestScore := min(len(fields), 1) // struct objects must match a field
@@ -121,7 +108,7 @@ func FindObject(payload string, v any, opts ...Option) error {
 			continue
 		}
 		walkObjects(row, func(obj map[string]any) {
-			if !hasKeys(obj, o.keys) {
+			if !o.matches(obj) {
 				return
 			}
 			switch score := matchFields(obj, fields); {

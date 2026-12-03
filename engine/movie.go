@@ -235,6 +235,10 @@ func (e *Engine) getMovieInfoFromDB(provider mt.MovieProvider, id string) (*mode
 	return info, err
 }
 
+type movieIdentityMatcher interface {
+	MatchesMovieIdentity(id string, info *model.MovieInfo) bool
+}
+
 func (e *Engine) getMovieInfoWithCallback(provider mt.MovieProvider, id string, lazy bool, callback func() (*model.MovieInfo, error)) (info *model.MovieInfo, err error) {
 	defer func() {
 		// Sanitize summary: replace HTML <br> tags with real newlines.
@@ -249,7 +253,9 @@ func (e *Engine) getMovieInfoWithCallback(provider mt.MovieProvider, id string, 
 	// Query DB first (by id).
 	if lazy {
 		if info, err = e.getMovieInfoFromDB(provider, id); err == nil && info.IsValid() {
-			return // ignore DB query error.
+			if matcher, ok := provider.(movieIdentityMatcher); !ok || matcher.MatchesMovieIdentity(id, info) {
+				return
+			}
 		}
 	}
 	// delayed info auto-save.

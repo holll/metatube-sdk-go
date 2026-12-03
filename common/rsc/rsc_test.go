@@ -1,7 +1,6 @@
 package rsc
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -15,7 +14,7 @@ const samplePage = `<html><head>
 <script src="/_next/static/chunks/main.js" async=""></script>
 </head><body>
 <script>document.write("not a flight data script")</script>
-<script>(self.__next_f=self.__next_f||[]).push([0])</script>
+<script>(self.__next_f=self.__next_f||[]).push([0]);self.__next_f.push([2,"form state"])</script>
 <script>self.__next_f.push([1,"1:\"$Sreact.fragment\"\n2:I[123,[],\"default\"]\n"])</script>
 <script>self.__next_f.push([1,"6:[\"$\",\"main\",null,{\"children\":[[\"$\",\"$L2\",null,{\"src\":\"https://example.com/a.m3u8\","])</script>
 <script>self.__next_f.push([1,"\"poster\":\"https://example.com/a.jpg\",\"movieSeq\":1}]]}]\n"])</script>
@@ -47,9 +46,12 @@ func TestExtractNextPayload(t *testing.T) {
 	assert.Equal(t, "0:[\"abc\"]\n", payload)
 }
 
-func TestExtractNextPayloadTimeout(t *testing.T) {
-	_, err := ExtractNextPayload([]byte(`<script>self.__next_f; while (true) {}</script>`))
-	assert.ErrorIs(t, err, context.DeadlineExceeded)
+func TestExtractNextPayloadIgnoresNonFlightScript(t *testing.T) {
+	payload, err := ExtractNextPayload([]byte(samplePage +
+		`<script>if (window.document && self.__next_f) {}</script>` +
+		`<script>self.__next_f; while (true) {}</script>`))
+	require.NoError(t, err)
+	assert.Equal(t, samplePayload, payload)
 }
 
 func TestFindObject(t *testing.T) {

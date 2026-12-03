@@ -84,20 +84,14 @@ func (k8 *KIN8) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err err
 	c := k8.ClonedCollector()
 	c.OnRequest(scraper.AcceptHTML)
 
-	// Fields
+	var movieID string
 	c.OnResponse(func(r *colly.Response) {
-		var payload string
-		if payload, err = rsc.ExtractNextPayload(r.Body); err != nil {
-			return
+		data, dataErr := findMovieData(r.Body, id)
+		if dataErr != nil {
+			return // optional; the page HTML is still usable
 		}
-		data := movieData{}
-		if rsc.FindObject(payload, &data) != nil {
-			return
-		}
-		info.Title = data.NameUTF8
-		info.CoverURL = thumbnailURL(data.MovieID, locale)
-		info.ThumbURL = info.CoverURL /* use cover as thumb */
-		info.PreviewVideoURL = sampleVideoURL(data.MovieID, locale)
+		movieID = data.MovieID
+		info.Title = strings.TrimSpace(data.NameUTF8)
 		info.Summary = strings.TrimSpace(data.Detail.MemoUTF8)
 		info.Runtime = data.Detail.Duration / 60
 		info.ReleaseDate = parser.ParseDate(data.EcpStartDate)
@@ -122,6 +116,9 @@ func (k8 *KIN8) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err err
 		}
 
 		// Score
+		if data.MovieSeq <= 0 {
+			return
+		}
 		d := c.Clone()
 		d.OnResponse(func(r *colly.Response) {
 			resp := reviewResponse{}
@@ -160,24 +157,32 @@ func (k8 *KIN8) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err err
 		}
 	})
 
-	// Cover+Thumb (fallback)
+	// Cover+Thumb
 	c.OnXML(`//meta[@property="og:image"]`, func(e *colly.XMLElement) {
 		if info.CoverURL == "" {
 			info.CoverURL = e.Request.AbsoluteURL(e.Attr("content"))
-			info.ThumbURL = info.CoverURL /* use cover as thumb */
 		}
 	})
 
-	// Preview Video (fallback)
+	// Preview Video
 	c.OnXML(`//meta[@property="og:video"]`, func(e *colly.XMLElement) {
 		if info.PreviewVideoURL == "" {
 			info.PreviewVideoURL = e.Request.AbsoluteURL(e.Attr("content"))
 		}
 	})
 
-	if vErr := c.Visit(info.Homepage); vErr != nil {
-		err = vErr
+	if err = c.Visit(info.Homepage); err != nil {
+		return
 	}
+	if movieID != "" {
+		if info.CoverURL == "" {
+			info.CoverURL = thumbnailURL(movieID, locale)
+		}
+		if info.PreviewVideoURL == "" {
+			info.PreviewVideoURL = sampleVideoURL(movieID, locale)
+		}
+	}
+	info.ThumbURL = info.CoverURL
 	return
 }
 
@@ -186,16 +191,21 @@ func (k8 *KIN8) GetMovieReviewsByID(id string) (reviews []*model.MovieReviewDeta
 }
 
 func (k8 *KIN8) GetMovieReviewsByURL(rawURL string) (reviews []*model.MovieReviewDetail, err error) {
+	id, err := k8.ParseMovieIDFromURL(rawURL)
+	if err != nil {
+		return
+	}
 	c := k8.ClonedCollector()
 	c.OnRequest(scraper.AcceptHTML)
 
 	c.OnResponse(func(r *colly.Response) {
-		var payload string
-		if payload, err = rsc.ExtractNextPayload(r.Body); err != nil {
+		data, dataErr := findMovieData(r.Body, id)
+		if dataErr != nil {
+			err = dataErr
 			return
 		}
-		data := movieData{}
-		if err = rsc.FindObject(payload, &data); err != nil {
+		if data.MovieSeq <= 0 {
+			err = provider.ErrInfoNotFound
 			return
 		}
 
@@ -264,6 +274,19 @@ type reviewResponse struct {
 
 // locale is the locale the provider browses the site in.
 const locale = "ja"
+
+func findMovieData(page []byte, id string) (movieData, error) {
+	var data movieData
+	payload, err := rsc.ExtractNextPayload(page)
+	if err != nil {
+		return data, err
+	}
+	err = rsc.FindObject(payload, &data, rsc.RequireKeys("name_utf8", "movie_seq"),
+		rsc.RequireString("movie_id", func(s string) bool {
+			return id != "" && s != "" && strings.TrimLeft(s, "0") == strings.TrimLeft(id, "0")
+		}))
+	return data, err
+}
 
 // siteHost (Ib), thumbnailURL (s4) and sampleVideoURL (tQ) port the URL
 // builders of the movie page, which builds the player from the movie data.

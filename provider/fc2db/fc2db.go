@@ -2,14 +2,13 @@ package fc2db
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"path"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/antchfx/htmlquery"
 	"github.com/gocolly/colly/v2"
@@ -86,6 +85,17 @@ func (fc2db *FC2DB) ParseMovieIDFromURL(rawURL string) (string, error) {
 	return "", fmt.Errorf("fc2db: no valid id in url: %s", rawURL)
 }
 
+// MatchesMovieIdentity checks the requested ID against the saved number and homepage.
+func (fc2db *FC2DB) MatchesMovieIdentity(id string, info *model.MovieInfo) bool {
+	home, err := url.Parse(info.Homepage)
+	return err == nil && fc2db.matchesMovieID(id, home) && fc2util.ParseNumber(info.Number) == id
+}
+
+func (fc2db *FC2DB) matchesMovieID(id string, u *url.URL) bool {
+	finalID, err := fc2db.ParseMovieIDFromURL(u.String())
+	return err == nil && finalID == id && strings.EqualFold(u.Hostname(), fc2db.URL().Hostname())
+}
+
 func (fc2db *FC2DB) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err error) {
 	id, err := fc2db.ParseMovieIDFromURL(rawURL)
 	if err != nil {
@@ -103,17 +113,20 @@ func (fc2db *FC2DB) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err
 	}
 
 	c := fc2db.ClonedCollector()
+	var mismatch, notFound bool
+	c.OnError(func(r *colly.Response, _ error) {
+		notFound = r != nil && r.StatusCode == http.StatusNotFound
+	})
+	c.OnResponse(func(r *colly.Response) {
+		mismatch = !fc2db.matchesMovieID(id, r.Request.URL)
+	})
 
-	// Title & Number: [FC2-PPV-4922101] タイトル...
 	c.OnXML(`//h1`, func(e *colly.XMLElement) {
 		text := strings.TrimSpace(e.Text)
 		if ss := titlePattern.FindStringSubmatch(text); len(ss) == 3 {
-			info.ID = ss[1]
-			info.Number = fmt.Sprintf("FC2-%s", ss[1])
-			info.Title = cleanText(ss[2])
-			return
+			mismatch = mismatch || ss[1] != id
+			text = ss[2]
 		}
-		// 没有 [FC2-PPV-xxx] 前缀时，退化为整段文本
 		info.Title = cleanText(text)
 	})
 
@@ -134,7 +147,7 @@ func (fc2db *FC2DB) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err
 	// Cover image.
 	c.OnXML(`//meta[@property="og:image"]`, func(e *colly.XMLElement) {
 		if cover := strings.TrimSpace(e.Attr("content")); cover != "" {
-			info.CoverURL = resolveImageURL(e.Request.AbsoluteURL(cover))
+			info.CoverURL = e.Request.AbsoluteURL(cover)
 			info.BigCoverURL = info.CoverURL
 			info.ThumbURL = info.CoverURL
 		}
@@ -167,8 +180,7 @@ func (fc2db *FC2DB) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err
 				// 时长由播放端 ffprobe 实际文件得出，元数据里不再填
 			case strings.HasPrefix(label, "商品ID"):
 				if v := fc2util.ParseNumber(value); v != "" {
-					info.ID = v
-					info.Number = fmt.Sprintf("FC2-%s", v)
+					mismatch = mismatch || v != id
 				}
 			case strings.HasPrefix(label, "作品販売者"):
 				info.Maker = value
@@ -176,30 +188,32 @@ func (fc2db *FC2DB) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err
 		}
 	})
 
-	// 预告片不拿（FC2 的 sample mp4 有防盗链，Emby 取流带不上 Referer，播不了），
-	// 但接口里那张 1280x720 的横版剧照要收进 preview_images。
-	c.OnScraped(func(_ *colly.Response) {
-		if info.ID == "" {
+	if err := c.Visit(info.Homepage); err != nil {
+		if notFound {
+			return nil, provider.ErrInfoNotFound
+		}
+		return nil, err
+	}
+	if mismatch {
+		return nil, provider.ErrIncompleteMetadata
+	}
+
+	// Keep the sample poster, not the sample video that requires Referer.
+	d := c.Clone()
+	d.OnResponse(func(r *colly.Response) {
+		data := struct {
+			Poster string `json:"poster_image_path"`
+			Code   int    `json:"code"`
+		}{}
+		if json.Unmarshal(r.Body, &data) != nil || data.Code != http.StatusOK {
 			return
 		}
-		d := c.Clone()
-		d.OnResponse(func(r *colly.Response) {
-			data := struct {
-				Poster string `json:"poster_image_path"`
-				Code   int    `json:"code"`
-			}{}
-			if json.Unmarshal(r.Body, &data) != nil || data.Code != http.StatusOK {
-				return
-			}
-			if strings.HasPrefix(data.Poster, "http") {
-				info.PreviewImages = append(info.PreviewImages, data.Poster)
-			}
-		})
-		_ = d.Visit(fmt.Sprintf(sampleAPIURL, info.ID))
+		if strings.HasPrefix(data.Poster, "http") {
+			info.PreviewImages = append(info.PreviewImages, data.Poster)
+		}
 	})
-
-	err = c.Visit(info.Homepage)
-	return
+	_ = d.Visit(fmt.Sprintf(sampleAPIURL, id))
+	return info, nil
 }
 
 func (fc2db *FC2DB) SearchMovie(keyword string) (results []*model.MovieSearchResult, err error) {
@@ -207,11 +221,18 @@ func (fc2db *FC2DB) SearchMovie(keyword string) (results []*model.MovieSearchRes
 	// 站内搜索对番号是无效的，只会返回“おすすめ作品”推荐位，
 	// 那些跟你要的番号毫无关系，直接查详情才能保证只出一条。
 	if id := fc2util.ParseNumber(keyword); id != "" {
-		info, e := fc2db.GetMovieInfoByID(id)
-		if e != nil || info == nil {
+		info, err := fc2db.GetMovieInfoByID(id)
+		if errors.Is(err, provider.ErrInfoNotFound) {
 			return nil, nil
 		}
-		return []*model.MovieSearchResult{info.ToSearchResult()}, nil
+		if err != nil {
+			return nil, err
+		}
+		result := info.ToSearchResult()
+		if !result.IsValid() {
+			return nil, provider.ErrIncompleteMetadata
+		}
+		return []*model.MovieSearchResult{result}, nil
 	}
 
 	c := fc2db.ClonedCollector()
@@ -244,7 +265,7 @@ func (fc2db *FC2DB) SearchMovie(keyword string) (results []*model.MovieSearchRes
 			Title:    cleanText(title),
 			Provider: fc2db.Name(),
 			Homepage: fmt.Sprintf(movieURL, id),
-			CoverURL: resolveImageURL(e.Request.AbsoluteURL(e.ChildAttr(`.//img`, "src"))),
+			CoverURL: e.Request.AbsoluteURL(e.ChildAttr(`.//img`, "src")),
 		})
 	})
 
@@ -257,47 +278,6 @@ func (fc2db *FC2DB) SearchMovie(keyword string) (results []*model.MovieSearchRes
 	return results, nil
 }
 
-func init() {
-	provider.Register(Name, New)
-}
-
-// resolveImageURL 站点的图片分放在 fc2db.net 和 img.fc2db.net 两个域上，
-// 同一路径在错的那个域上直接 404 —— 喂给 Emby 就是破图。
-// 这里探一下，返回真正取得到图的 URL。
-func resolveImageURL(rawURL string) string {
-	if rawURL == "" || !strings.Contains(rawURL, "/wp-content/") {
-		return rawURL
-	}
-
-	candidates := []string{rawURL}
-	if strings.Contains(rawURL, "://fc2db.net/") {
-		candidates = []string{
-			strings.Replace(rawURL, "://fc2db.net/", "://img.fc2db.net/", 1),
-			rawURL,
-		}
-	}
-
-	client := &http.Client{Timeout: 8 * time.Second}
-	for _, cand := range candidates {
-		req, err := http.NewRequest(http.MethodGet, cand, nil)
-		if err != nil {
-			continue
-		}
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-		req.Header.Set("Range", "bytes=0-0")
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
-		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent {
-			return cand
-		}
-	}
-	return rawURL
-}
-
 // cleanText 折叠空白（含全角空格），去掉首尾空白。
 // FC2 的标题里常见 “。　※…” 这种全角空格，直接喂给 Emby 会显示成怪异的空隙。
 func cleanText(s string) string {
@@ -308,4 +288,8 @@ func cleanText(s string) string {
 		s = strings.ReplaceAll(s, "  ", " ")
 	}
 	return strings.TrimSpace(s)
+}
+
+func init() {
+	provider.Register(Name, New)
 }

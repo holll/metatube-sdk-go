@@ -1,7 +1,9 @@
 openapi: 3.1.1
 info:
   title: MetaTube API
-  description: HTTP API served by `cmd/server`.
+  description: >-
+    HTTP API served by `cmd/server`. On every route, a non-empty `redirect` is handled before authentication
+    and replaces the normal response. It does not require a bearer token.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -10,18 +12,12 @@ servers:
   - url: http://localhost:8080
 paths:
   /:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [System]
       operationId: getIndex
       summary: Get the app name and version
-      description: With `redirect`, redirects to the actor or movie homepage instead.
-      parameters:
-        - name: redirect
-          in: query
-          description: '`provider:id` pair; a trailing position suffix is ignored.'
-          schema:
-            type: string
-          example: FANZA:ssis00001
       responses:
         '200':
           description: App info.
@@ -41,15 +37,15 @@ paths:
                       version:
                         type: string
         '307':
-          description: Redirect to the actor or movie homepage.
-          headers:
-            Location:
-              schema:
-                type: string
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/modules:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [System]
       operationId: getModules
@@ -71,8 +67,16 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Module'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        default:
+          $ref: '#/components/responses/Error'
 
   /v1/providers:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [System]
       operationId: getProviders
@@ -101,8 +105,16 @@ paths:
                         type: object
                         additionalProperties:
                           type: string
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        default:
+          $ref: '#/components/responses/Error'
 
   /v1/images/primary/{provider}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Images]
       operationId: getPrimaryImage
@@ -126,10 +138,16 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Image'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/images/thumb/{provider}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Images]
       operationId: getThumbImage
@@ -146,10 +164,16 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Image'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/images/backdrop/{provider}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Images]
       operationId: getBackdropImage
@@ -164,10 +188,16 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Image'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/translate:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Translate]
       operationId: translate
@@ -254,10 +284,16 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/TranslateResult'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/db/version:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Database]
       operationId: getDBVersion
@@ -280,10 +316,16 @@ paths:
                     properties:
                       version:
                         type: string
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/actors/{provider}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Actors]
       operationId: getActorInfo
@@ -306,10 +348,16 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/ActorInfo'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/actors/search:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Actors]
       operationId: searchActor
@@ -335,10 +383,16 @@ paths:
                     minItems: 1
                     items:
                       $ref: '#/components/schemas/ActorSearchResult'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/movies/{provider}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Movies]
       operationId: getMovieInfo
@@ -361,10 +415,16 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/MovieInfo'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/movies/search:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Movies]
       operationId: searchMovie
@@ -390,10 +450,16 @@ paths:
                     minItems: 1
                     items:
                       $ref: '#/components/schemas/MovieSearchResult'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
   /v1/reviews/{provider}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Redirect'
     get:
       tags: [Reviews]
       operationId: getMovieReviews
@@ -424,6 +490,10 @@ paths:
                     type: [array, 'null']
                     items:
                       $ref: '#/components/schemas/MovieReviewDetail'
+        '307':
+          $ref: '#/components/responses/HomepageRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         default:
           $ref: '#/components/responses/Error'
 
@@ -445,6 +515,14 @@ components:
         enum: ['public, s-maxage=15552000']
 
   parameters:
+    Redirect:
+      name: redirect
+      in: query
+      description: >-
+        Redirect to the actor or movie homepage for a `provider:id` pair; a trailing position suffix is ignored.
+      schema:
+        type: string
+      example: FANZA:ssis00001
     Provider:
       name: provider
       in: path
@@ -521,6 +599,18 @@ components:
         default: 90
 
   responses:
+    HomepageRedirect:
+      description: Redirect to the actor or movie homepage.
+      headers:
+        Location:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid request, including a malformed `redirect` parameter.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     Error:
       description: Error.
       content:

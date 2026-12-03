@@ -2,8 +2,10 @@ package fanza
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -12,6 +14,28 @@ import (
 
 	"github.com/metatube-community/metatube-sdk-go/provider/fanza/internal/search"
 )
+
+func TestFANZAGraphQLUsesProviderProxy(t *testing.T) {
+	connects := make(chan string, 1)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			connects <- r.Host
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+
+	p := New()
+	require.NoError(t, p.SetProxy(proxy.URL))
+	_, err := p.GetMovieInfoByURL(fmt.Sprintf(movieDigitalAmateurURL, "sd008"))
+	require.Error(t, err)
+	select {
+	case host := <-connects:
+		assert.Equal(t, "api.video.dmm.co.jp:443", host)
+	default:
+		t.Error("GraphQL request did not reach the configured proxy")
+	}
+}
 
 func TestMovieSearchKeywords(t *testing.T) {
 	for _, tt := range []struct {
@@ -44,12 +68,13 @@ func TestSearchMovieVariants(t *testing.T) {
 		detailBody string
 	}{
 		{"exact-first", "SSIS-001", [][]string{{"ssis00001"}}, []string{"ssis00001#"}, []string{"ssis00001"}, "", ""},
+		{"not-found-variant", "SSIS-001", [][]string{nil, {"ssis00001"}}, []string{"ssis00001#", "ssis001"}, []string{"ssis00001"}, "", ""},
 		{"ignore-near-match", "SSIS-001", [][]string{{"ssis00002"}, {"ssis00001", "ssis00003"}}, []string{"ssis00001#", "ssis001"}, []string{"ssis00001"}, "", ""},
 		{"third-variant", "SSIS-001", [][]string{nil, nil, {"ssis00001"}}, []string{"ssis00001#", "ssis001", "ssis1"}, []string{"ssis00001"}, "", ""},
 		{"bounded-miss", "SSIS-001", [][]string{{"ssis00002"}, nil, {"ssis00003"}}, []string{"ssis00001#", "ssis001", "ssis1"}, nil, "ssis001", `{"data":{"ppvContent":null}}`},
 		{"compact-original-first", "ssis001", [][]string{{"ssis00001"}}, []string{"ssis001"}, []string{"ssis00001"}, "", ""},
 		{"title-search-unchanged", "作品名", [][]string{{"ssis00001", "ssis00002"}}, []string{"作品名"}, []string{"ssis00001", "ssis00002"}, "", ""},
-		{"title-miss-skips-detail", "作品名", [][]string{nil}, []string{"作品名"}, nil, "", ""},
+		{"title-miss-skips-detail", "作品名", [][]string{{}}, []string{"作品名"}, nil, "", ""},
 		{"amateur-detail-fallback", "SD-008", [][]string{{"sd00009"}, nil, nil}, []string{"sd00008#", "sd008", "sd8"}, []string{"sd008"}, "sd008", `{"data":{"ppvContent":{"id":"sd008","floor":"AMATEUR","title":"title"}}}`},
 		{"reject-different-detail-id", "SD-008", [][]string{nil, nil, nil}, []string{"sd00008#", "sd008", "sd8"}, nil, "sd008", `{"data":{"ppvContent":{"id":"sd00008","floor":"AMATEUR","title":"title"}}}`},
 	} {
@@ -77,8 +102,15 @@ func TestSearchMovieVariants(t *testing.T) {
 				require.NoError(t, err)
 				line, err := json.Marshal("0:" + string(data) + "\n")
 				require.NoError(t, err)
-				body := `<html><script>self.__next_f = [[0], [1,` + string(line) + `]];</script></html>`
-				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+				body := `<html><script>self.__next_f.push([1,` + string(line) + `])</script></html>`
+				status := http.StatusOK
+				if tt.pages[index] == nil {
+					body = `<html></html>`
+					if tt.name == "not-found-variant" {
+						status = http.StatusNotFound
+					}
+				}
+				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 			}))
 			var detailCalls int
 			p.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {

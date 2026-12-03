@@ -43,10 +43,17 @@ jobs:
       - name: Remove superseded ZIP assets
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          filter='.assets[].name |
-            select(test("^metatube-server-(darwin|freebsd|linux|openbsd|windows)-[a-z0-9-]+\\.zip$"))'
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq "$filter" |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets |
+          jq -r '
+            .assets as $assets |
+            $assets[].name |
+            select(test("^metatube-server-(darwin|freebsd|linux|openbsd|windows)-[a-z0-9-]+\\.zip$")) |
+            sub("\\.zip$"; "") as $base |
+            (if $base | startswith("metatube-server-windows-") then $base + ".exe" else $base end) as $raw |
+            select(any($assets[]; .name == $raw and .state == "uploaded" and .size > 0))
+          ' |
           while IFS= read -r asset; do
             gh release delete-asset "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY" --yes
           done

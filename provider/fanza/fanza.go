@@ -31,7 +31,6 @@ import (
 	"github.com/metatube-community/metatube-sdk-go/provider"
 	"github.com/metatube-community/metatube-sdk-go/provider/fanza/internal/graphql"
 	"github.com/metatube-community/metatube-sdk-go/provider/fanza/internal/search"
-	"github.com/metatube-community/metatube-sdk-go/provider/internal/dmmcover"
 	"github.com/metatube-community/metatube-sdk-go/provider/internal/imcmp"
 	"github.com/metatube-community/metatube-sdk-go/provider/internal/scraper"
 )
@@ -41,7 +40,6 @@ var (
 	_ provider.MovieSearcher      = (*FANZA)(nil)
 	_ provider.MovieReviewer      = (*FANZA)(nil)
 	_ provider.ProviderURLAliases = (*FANZA)(nil)
-	_ provider.ConfigSetter       = (*FANZA)(nil)
 )
 
 const (
@@ -77,14 +75,12 @@ type FANZA struct {
 	*scraper.Scraper
 	httpClient *http.Client
 	videoAPI   *graphql.Client
-	hdCover    *dmmcover.Updater
 }
 
 func New() *FANZA {
-	httpClient := &http.Client{}
+	httpClient := &http.Client{Timeout: time.Minute}
 	return &FANZA{
 		httpClient: httpClient,
-		hdCover:    dmmcover.New(nil),
 		videoAPI: graphql.NewClient(
 			graphql.WithHTTPClient(httpClient),
 		),
@@ -100,19 +96,23 @@ func New() *FANZA {
 	}
 }
 
-func (fz *FANZA) SetConfig(config provider.Config) error { return fz.hdCover.SetConfig(config) }
-
 func (fz *FANZA) SetProxy(raw string) error {
+	proxyURL, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
 	if err := fz.Scraper.SetProxy(raw); err != nil {
 		return err
 	}
-	return fz.hdCover.SetProxy(raw)
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = http.ProxyURL(proxyURL)
+	fz.httpClient.Transport = transport
+	return nil
 }
 
 func (fz *FANZA) SetRequestTimeout(timeout time.Duration) {
 	fz.httpClient.Timeout = timeout
 	fz.Scraper.SetRequestTimeout(timeout)
-	fz.hdCover.SetRequestTimeout(timeout)
 }
 
 // URLAliases 声明影片详情所在的另一个主机，使引擎能按 video.dmm.co.jp
@@ -175,16 +175,11 @@ func (fz *FANZA) ParseMovieIDFromURL(rawURL string) (id string, err error) {
 	return
 }
 
-func (fz *FANZA) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err error) {
+func (fz *FANZA) GetMovieInfoByURL(rawURL string) (*model.MovieInfo, error) {
 	if IsDigitalVideoURL(rawURL) {
-		info, err = fz.getDigitalMovieInfoByURL(rawURL)
-	} else {
-		info, err = fz.getMonoMovieInfoByURL(rawURL)
+		return fz.getDigitalMovieInfoByURL(rawURL)
 	}
-	if err == nil {
-		fz.hdCover.Update(info)
-	}
-	return
+	return fz.getMonoMovieInfoByURL(rawURL)
 }
 
 func (fz *FANZA) getDigitalMovieInfoByURL(rawURL string) (*model.MovieInfo, error) {
@@ -644,6 +639,9 @@ func (fz *FANZA) SearchMovie(keyword string) ([]*model.MovieSearchResult, error)
 	for _, candidate := range movieSearchKeywords(keyword) {
 		results, err := fz.searchMovieNext(candidate)
 		if err != nil {
+			if parts != nil && errors.Is(err, provider.ErrInfoNotFound) {
+				continue
+			}
 			return nil, err
 		}
 		if parts != nil {
@@ -681,6 +679,14 @@ func (fz *FANZA) searchMovieNext(keyword string) (results []*model.MovieSearchRe
 	c := fz.ClonedCollector()
 
 	resp := &search.ResponseWrapper{}
+	c.OnError(func(r *colly.Response, _ error) {
+		switch {
+		case isRegionError(r):
+			err = ErrRegionNotAvailable
+		case r.StatusCode == http.StatusNotFound:
+			err = provider.ErrInfoNotFound
+		}
+	})
 	c.OnResponse(func(r *colly.Response) {
 		if isRegionError(r) {
 			err = ErrRegionNotAvailable
@@ -695,7 +701,7 @@ func (fz *FANZA) searchMovieNext(keyword string) (results []*model.MovieSearchRe
 		}
 	})
 
-	if vErr := c.Visit(fmt.Sprintf(searchURL, url.QueryEscape(keyword))); vErr != nil && !errors.Is(err, ErrRegionNotAvailable) {
+	if vErr := c.Visit(fmt.Sprintf(searchURL, url.QueryEscape(keyword))); err == nil {
 		err = vErr
 	}
 	if err != nil {
