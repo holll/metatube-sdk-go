@@ -589,8 +589,7 @@ func (fz *FANZA) getMonoMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 
 	vErr := c.Visit(info.Homepage)
 	if vErr != nil {
-		var urlErr *url.Error
-		if errors.As(vErr, &urlErr) && errors.Is(urlErr.Err, errRequireNewHandler) {
+		if urlErr, ok := errors.AsType[*url.Error](vErr); ok && errors.Is(urlErr.Err, errRequireNewHandler) {
 			return fz.getDigitalMovieInfoByURL(urlErr.URL) // use the new handler.
 		}
 		err = vErr
@@ -905,8 +904,7 @@ func (fz *FANZA) getMonoMovieReviewsByURL(rawURL string) (reviews []*model.Movie
 	})
 
 	if vErr := c.Visit(rawURL); vErr != nil {
-		var urlErr *url.Error
-		if errors.As(vErr, &urlErr) && errors.Is(urlErr.Err, errRequireNewHandler) {
+		if urlErr, ok := errors.AsType[*url.Error](vErr); ok && errors.Is(urlErr.Err, errRequireNewHandler) {
 			return fz.getDigitalMovieReviewsByURL(urlErr.URL)
 		}
 		err = vErr

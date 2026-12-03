@@ -1,4 +1,6 @@
-FROM --platform=$BUILDPLATFORM golang:alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS builder
+
+ENV GOTOOLCHAIN=local
 
 RUN apk add --update --no-cache --no-progress make git
 

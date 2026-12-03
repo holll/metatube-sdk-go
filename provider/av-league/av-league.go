@@ -88,7 +88,7 @@ func (avl *AVLeague) GetActorInfoByURL(rawURL string) (info *model.ActorInfo, er
 			if !strings.Contains(name, "別名") {
 				return // may not be an alias
 			}
-			for _, alias := range strings.Split(aliases, "、") {
+			for alias := range strings.SplitSeq(aliases, "、") {
 				info.Aliases = append(info.Aliases, strings.TrimSpace(alias))
 			}
 		}
@@ -166,7 +166,7 @@ func (avl *AVLeague) SearchActor(keyword string) (results []*model.ActorSearchRe
 }
 
 func parseMeasurements(s string) (B, W, H int, Cup string) {
-	for _, item := range strings.Split(s, "/") {
+	for item := range strings.SplitSeq(s, "/") {
 		name, data, found := strings.Cut(item, ":")
 		if !found {
 			continue

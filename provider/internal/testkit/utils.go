@@ -43,11 +43,10 @@ func getStructFieldByName(s any, n string) (any, error) {
 	if !v.IsValid() {
 		return nil, fmt.Errorf("invalid value of %s: %s", v.Type(), v)
 	}
-	for i, t := 0, v.Type(); i < t.NumField(); i++ {
-		field := t.Field(i)
+	for field, value := range v.Fields() {
 		if strings.EqualFold(field.Name, n) ||
 			strings.EqualFold(field.Tag.Get("json"), n) {
-			return v.Field(i).Interface(), nil
+			return value.Interface(), nil
 		}
 	}
 	return nil, fmt.Errorf("%s: field '%s' doesn't exist", v.Type(), n)

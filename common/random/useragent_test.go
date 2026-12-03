@@ -13,7 +13,7 @@ func TestUserAgent(t *testing.T) {
 		assert.NotEmpty(t, ua.Raw)
 		assert.True(t, filter(ua))
 	}
-	for i := 0; i < 1e2; i++ {
+	for range 100 {
 		assert.NotEmpty(t, UserAgent())
 	}
 }

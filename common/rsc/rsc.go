@@ -266,8 +266,7 @@ func jsonFieldNames(v any) map[string]struct{} {
 }
 
 func addJSONFieldNames(t reflect.Type, names map[string]struct{}) {
-	for i := range t.NumField() {
-		field := t.Field(i)
+	for field := range t.Fields() {
 		tag := field.Tag.Get("json")
 		if tag == "-" {
 			continue

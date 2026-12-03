@@ -10,7 +10,7 @@ import (
 func cachePublicSMaxAge(duration time.Duration) gin.HandlerFunc {
 	return cachecontrol.New(cachecontrol.Config{
 		Public:  true,
-		SMaxAge: cachecontrol.Duration(duration),
+		SMaxAge: new(duration),
 	})
 }
 

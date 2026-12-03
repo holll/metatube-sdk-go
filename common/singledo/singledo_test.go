@@ -3,6 +3,7 @@ package singledo
 import (
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -22,7 +23,7 @@ func TestBasic(t *testing.T) {
 	var wg sync.WaitGroup
 	const n = 5
 	wg.Add(n)
-	for i := 0; i < n; i++ {
+	for range n {
 		go func() {
 			_, _, shard := single.Do(call)
 			if shard {
@@ -38,23 +39,25 @@ func TestBasic(t *testing.T) {
 }
 
 func TestTimer(t *testing.T) {
-	single := NewSingle(time.Millisecond * 30)
-	foo := 0
-	call := func() (any, error) {
-		foo++
-		return nil, nil
-	}
+	synctest.Test(t, func(t *testing.T) {
+		single := NewSingle(time.Millisecond * 30)
+		foo := 0
+		call := func() (any, error) {
+			foo++
+			return nil, nil
+		}
 
-	single.Do(call)
-	time.Sleep(10 * time.Millisecond)
-	_, _, shard := single.Do(call) // in cache.
-	assert.Equal(t, 1, foo)
-	assert.True(t, shard)
+		single.Do(call)
+		synctest.Sleep(10 * time.Millisecond)
+		_, _, shard := single.Do(call)
+		assert.Equal(t, 1, foo)
+		assert.True(t, shard)
 
-	time.Sleep(30 * time.Millisecond)
-	_, _, shard = single.Do(call) // fresh do.
-	assert.Equal(t, 2, foo)
-	assert.True(t, !shard)
+		synctest.Sleep(30 * time.Millisecond)
+		_, _, shard = single.Do(call)
+		assert.Equal(t, 2, foo)
+		assert.False(t, shard)
+	})
 }
 
 func TestReset(t *testing.T) {

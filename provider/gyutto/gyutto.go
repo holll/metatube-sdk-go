@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -293,10 +294,8 @@ func appendUnique(out []string, s string) []string {
 	if s == "" {
 		return out
 	}
-	for _, v := range out {
-		if v == s {
-			return out
-		}
+	if slices.Contains(out, s) {
+		return out
 	}
 	return append(out, s)
 }
@@ -306,7 +305,7 @@ func summary(s *goquery.Selection) string {
 	copy.Find("br").ReplaceWithHtml("\n")
 	copy.Find("p").PrependHtml("\n").AppendHtml("\n")
 	var lines []string
-	for _, line := range strings.Split(copy.Text(), "\n") {
+	for line := range strings.SplitSeq(copy.Text(), "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			lines = append(lines, line)
 		}

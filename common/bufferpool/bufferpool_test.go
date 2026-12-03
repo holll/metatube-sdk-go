@@ -10,7 +10,7 @@ import (
 func TestBufferPool(t *testing.T) {
 	const size = 1024
 	bp := New(size)
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		buf := bp.Get()
 		assert.NotNil(t, buf)
 		assert.Equal(t, buf.Len(), 0)

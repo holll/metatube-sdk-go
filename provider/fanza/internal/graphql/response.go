@@ -5,15 +5,15 @@ import (
 )
 
 type PPVContent struct {
-	ID                  string        `json:"id"`
-	Floor               string        `json:"floor"`
-	Title               string        `json:"title"`
-	IsExclusiveDelivery bool          `json:"isExclusiveDelivery"`
-	ReleaseStatus       string        `json:"releaseStatus"`
-	Description         string        `json:"description"`
-	Notices             []interface{} `json:"notices"`
-	IsNoIndex           bool          `json:"isNoIndex"`
-	IsAllowForeign      bool          `json:"isAllowForeign"`
+	ID                  string `json:"id"`
+	Floor               string `json:"floor"`
+	Title               string `json:"title"`
+	IsExclusiveDelivery bool   `json:"isExclusiveDelivery"`
+	ReleaseStatus       string `json:"releaseStatus"`
+	Description         string `json:"description"`
+	Notices             []any  `json:"notices"`
+	IsNoIndex           bool   `json:"isNoIndex"`
+	IsAllowForeign      bool   `json:"isAllowForeign"`
 	Announcements       []struct {
 		Body     string `json:"body"`
 		Typename string `json:"__typename"`
@@ -48,13 +48,13 @@ type PPVContent struct {
 			Typename                string `json:"__typename"`
 		} `json:"deliveryUnit"`
 		Pricing struct {
-			RegularPriceInclusiveTax   int         `json:"regularPriceInclusiveTax"`
-			EffectivePriceInclusiveTax interface{} `json:"effectivePriceInclusiveTax"`
-			Typename                   string      `json:"__typename"`
+			RegularPriceInclusiveTax   int    `json:"regularPriceInclusiveTax"`
+			EffectivePriceInclusiveTax any    `json:"effectivePriceInclusiveTax"`
+			Typename                   string `json:"__typename"`
 		} `json:"pricing"`
-		ExpireDays     interface{} `json:"expireDays"`
-		LicenseType    string      `json:"licenseType"`
-		ShopName       string      `json:"shopName"`
+		ExpireDays     any    `json:"expireDays"`
+		LicenseType    string `json:"licenseType"`
+		ShopName       string `json:"shopName"`
 		CouponDiscount struct {
 			Coupon struct {
 				Name             string `json:"name"`
@@ -62,10 +62,10 @@ type PPVContent struct {
 					ExpirationDays int    `json:"expirationDays"`
 					Typename       string `json:"__typename"`
 				} `json:"expirationPolicy"`
-				ExpirationAt   interface{} `json:"expirationAt"`
-				MinPayment     int         `json:"minPayment"`
-				DestinationURL string      `json:"destinationUrl"`
-				Typename       string      `json:"__typename"`
+				ExpirationAt   any    `json:"expirationAt"`
+				MinPayment     int    `json:"minPayment"`
+				DestinationURL string `json:"destinationUrl"`
+				Typename       string `json:"__typename"`
 			} `json:"coupon"`
 			DiscountedPriceInclusiveTax int    `json:"discountedPriceInclusiveTax"`
 			Typename                    string `json:"__typename"`
@@ -78,15 +78,15 @@ type PPVContent struct {
 		ImageURL      string `json:"imageUrl"`
 	} `json:"mostPopularContentImage"`
 	Pricing struct {
-		LowestEffectivePriceInclusiveTax int         `json:"lowestEffectivePriceInclusiveTax"`
-		LowestRegularPriceInclusiveTax   int         `json:"lowestRegularPriceInclusiveTax"`
-		Sale                             interface{} `json:"sale"`
-		PointRewardCampaign              interface{} `json:"pointRewardCampaign"`
-		Typename                         string      `json:"__typename"`
+		LowestEffectivePriceInclusiveTax int    `json:"lowestEffectivePriceInclusiveTax"`
+		LowestRegularPriceInclusiveTax   int    `json:"lowestRegularPriceInclusiveTax"`
+		Sale                             any    `json:"sale"`
+		PointRewardCampaign              any    `json:"pointRewardCampaign"`
+		Typename                         string `json:"__typename"`
 	} `json:"pricing"`
-	WeeklyRanking  interface{} `json:"weeklyRanking"`
-	MonthlyRanking interface{} `json:"monthlyRanking"`
-	WishlistCount  int         `json:"wishlistCount"`
+	WeeklyRanking  any `json:"weeklyRanking"`
+	MonthlyRanking any `json:"monthlyRanking"`
+	WishlistCount  int `json:"wishlistCount"`
 	Sample2DMovie  struct {
 		HighestMovieURL string `json:"highestMovieUrl"`
 		HlsMovieURL     string `json:"hlsMovieUrl"`
@@ -107,19 +107,19 @@ type PPVContent struct {
 		Typename string `json:"__typename"`
 	} `json:"actresses"`
 	AmateurActress struct {
-		ID              string        `json:"id"`
-		Name            string        `json:"name"`
-		ImageURL        string        `json:"imageUrl"`
-		Age             int           `json:"age"`
-		Waist           int           `json:"waist"`
-		Bust            int           `json:"bust"`
-		BustCup         string        `json:"bustCup"`
-		Height          int           `json:"height"`
-		Hip             int           `json:"hip"`
-		RelatedContents []interface{} `json:"relatedContents"`
-		Typename        string        `json:"__typename"`
+		ID              string `json:"id"`
+		Name            string `json:"name"`
+		ImageURL        string `json:"imageUrl"`
+		Age             int    `json:"age"`
+		Waist           int    `json:"waist"`
+		Bust            int    `json:"bust"`
+		BustCup         string `json:"bustCup"`
+		Height          int    `json:"height"`
+		Hip             int    `json:"hip"`
+		RelatedContents []any  `json:"relatedContents"`
+		Typename        string `json:"__typename"`
 	} `json:"amateurActress"`
-	Histrions []interface{} `json:"histrions"`
+	Histrions []any `json:"histrions"`
 	Directors []struct {
 		ID       string `json:"id"`
 		Name     string `json:"name"`
@@ -191,8 +191,8 @@ type PPVContent struct {
 			} `json:"devices"`
 			Typename string `json:"__typename"`
 		} `json:"deviceGroups"`
-		VrViewingType interface{} `json:"vrViewingType"`
-		Typename      string      `json:"__typename"`
+		VrViewingType any    `json:"vrViewingType"`
+		Typename      string `json:"__typename"`
 	} `json:"playableInfo"`
 	Typename string `json:"__typename"`
 }

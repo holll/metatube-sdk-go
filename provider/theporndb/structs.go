@@ -75,19 +75,19 @@ type getActorResponse struct {
 type searchActorResponse struct {
 	Data  []actorInfo `json:"data"`
 	Links struct {
-		First string      `json:"first"`
-		Last  string      `json:"last"`
-		Prev  interface{} `json:"prev"`
-		Next  interface{} `json:"next"`
+		First string `json:"first"`
+		Last  string `json:"last"`
+		Prev  any    `json:"prev"`
+		Next  any    `json:"next"`
 	} `json:"links"`
 	Meta struct {
 		CurrentPage int `json:"current_page"`
 		From        int `json:"from"`
 		LastPage    int `json:"last_page"`
 		Links       []struct {
-			URL    interface{} `json:"url"`
-			Label  string      `json:"label"`
-			Active bool        `json:"active"`
+			URL    any    `json:"url"`
+			Label  string `json:"label"`
+			Active bool   `json:"active"`
 		} `json:"links"`
 		Path    string `json:"path"`
 		PerPage int    `json:"per_page"`
@@ -147,19 +147,19 @@ type getVideoResponse struct {
 type searchVideosResponse struct {
 	Data  []videoInfo `json:"data"`
 	Links struct {
-		First string      `json:"first"`
-		Last  string      `json:"last"`
-		Prev  interface{} `json:"prev"`
-		Next  interface{} `json:"next"`
+		First string `json:"first"`
+		Last  string `json:"last"`
+		Prev  any    `json:"prev"`
+		Next  any    `json:"next"`
 	} `json:"links"`
 	Meta struct {
 		CurrentPage int `json:"current_page"`
 		From        int `json:"from"`
 		LastPage    int `json:"last_page"`
 		Links       []struct {
-			URL    interface{} `json:"url"`
-			Label  string      `json:"label"`
-			Active bool        `json:"active"`
+			URL    any    `json:"url"`
+			Label  string `json:"label"`
+			Active bool   `json:"active"`
 		} `json:"links"`
 		Path    string `json:"path"`
 		PerPage int    `json:"per_page"`

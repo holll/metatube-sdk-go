@@ -33,7 +33,7 @@ type quickFind struct {
 // NewQuickFind creates a new union-find data structure with quick find.
 func NewQuickFind(n int) UnionFind {
 	id := make([]int, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		id[i] = i
 	}
 
@@ -100,7 +100,7 @@ type quickUnion struct {
 // NewQuickUnion creates a new union-find data structure with quick union.
 func NewQuickUnion(n int) UnionFind {
 	root := make([]int, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		root[i] = i
 	}
 
@@ -167,7 +167,7 @@ type weightedQuickUnion struct {
 func NewWeightedQuickUnion(n int) UnionFind {
 	root := make([]int, n)
 	size := make([]int, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		root[i] = i
 		size[i] = 1
 	}

@@ -316,7 +316,7 @@ func buildMediaURLs(coverURL string) (thumb, preview string) {
 	}
 	category, name := m[1], m[2]
 
-	thumbURL := *u
+	thumbURL := u.Clone()
 	thumbURL.Path = "/s/" + category + "/" + name + ".jpg"
 	thumb = thumbURL.String()
 

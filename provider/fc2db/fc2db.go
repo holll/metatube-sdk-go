@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/antchfx/htmlquery"
@@ -136,10 +137,8 @@ func (fc2db *FC2DB) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err
 		if genre == "" {
 			return
 		}
-		for _, g := range info.Genres {
-			if g == genre {
-				return
-			}
+		if slices.Contains(info.Genres, genre) {
+			return
 		}
 		info.Genres = append(info.Genres, genre)
 	})

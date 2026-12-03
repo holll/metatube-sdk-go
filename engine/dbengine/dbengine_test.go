@@ -327,7 +327,7 @@ func (s *DBEngineTestSuite) TestMovie_Reviews() {
 	})
 }
 
-func jsonify(v interface{}) string {
+func jsonify(v any) string {
 	data, _ := json.MarshalIndent(v, "", "\t")
 	return string(data)
 }

@@ -199,7 +199,7 @@ func summary(s *goquery.Selection) string {
 	copy.Find("br").ReplaceWithHtml("\n")
 	copy.Find("p").PrependHtml("\n").AppendHtml("\n")
 	var lines []string
-	for _, line := range strings.Split(copy.Text(), "\n") {
+	for line := range strings.SplitSeq(copy.Text(), "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			lines = append(lines, line)
 		}

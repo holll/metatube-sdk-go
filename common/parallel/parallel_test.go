@@ -37,7 +37,7 @@ func mockSlowFn(x int) int {
 
 func BenchmarkParallel(b *testing.B) {
 	args := make([]int, 100)
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		args[i] = i
 	}
 
@@ -49,7 +49,7 @@ func BenchmarkParallel(b *testing.B) {
 
 func BenchmarkSerial(b *testing.B) {
 	args := make([]int, 100)
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		args[i] = i
 	}
 

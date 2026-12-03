@@ -144,7 +144,7 @@ func (core *Core) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err e
 				}
 			case "プレイ内容":
 				// info.Genres = strings.Fields(e.ChildText(dd))
-				for _, genre := range strings.Split(e.ChildText(dd), "\u00a0") {
+				for genre := range strings.SplitSeq(e.ChildText(dd), "\u00a0") {
 					if genre := strings.TrimSpace(genre); genre != "" {
 						info.Genres = append(info.Genres, genre)
 					}

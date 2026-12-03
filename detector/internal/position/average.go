@@ -37,7 +37,7 @@ func WeightedAverageBy[T any](items []T, get func(T) WeightedVector) Vector {
 			panic("dimension mismatch")
 		}
 
-		for i := 0; i < dim; i++ {
+		for i := range dim {
 			sum[i] += wv.At(i) * Position(wv.Weight())
 		}
 		totalWeight += wv.Weight()
@@ -47,7 +47,7 @@ func WeightedAverageBy[T any](items []T, get func(T) WeightedVector) Vector {
 		return Vector{}
 	}
 
-	for i := 0; i < dim; i++ {
+	for i := range dim {
 		sum[i] /= Position(totalWeight)
 	}
 

@@ -169,9 +169,7 @@ func (hey *HeyDouga) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 		}
 
 		// Score
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			var ratingURL string
 			if ss := regexp.MustCompile(`url_get_movie_rating\s*=\s*"(.+?)";`).
 				FindStringSubmatch(body); len(ss) == 2 {
@@ -190,12 +188,10 @@ func (hey *HeyDouga) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 				})
 				d.Visit(r.Request.AbsoluteURL(ratingURL))
 			}
-		}()
+		})
 
 		// Genres
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			var (
 				providerID string
 				movieSeq   string
@@ -229,7 +225,7 @@ func (hey *HeyDouga) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, er
 					"provider_id": providerID,
 				})
 			}
-		}()
+		})
 
 		wg.Wait()
 	})

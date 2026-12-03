@@ -90,7 +90,7 @@ func (mdq *MadouQu) GetMovieInfoByURL(rawURL string) (info *model.MovieInfo, err
 			info.Title = title
 		case strings.Contains(e.Text, "女郎"):
 			_, actors, _ := strings.Cut(e.Text, "：")
-			for _, actor := range strings.Split(actors, "、") {
+			for actor := range strings.SplitSeq(actors, "、") {
 				info.Actors = append(info.Actors, strings.TrimSpace(actor))
 			}
 		}

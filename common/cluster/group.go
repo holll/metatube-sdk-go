@@ -17,7 +17,7 @@ func GroupByDistance[T Locatable[T, R], R cmp.Ordered](items []T, threshold R) [
 	n := len(items)
 	uf := unionfind.NewQuickUnion(n)
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		for j := i + 1; j < n; j++ {
 			if items[i].DistanceTo(items[j]) <= threshold {
 				uf.Union(i, j)
@@ -26,7 +26,7 @@ func GroupByDistance[T Locatable[T, R], R cmp.Ordered](items []T, threshold R) [
 	}
 
 	groupMap := make(map[int][]T)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		root, _ := uf.Find(i)
 		groupMap[root] = append(groupMap[root], items[i])
 	}

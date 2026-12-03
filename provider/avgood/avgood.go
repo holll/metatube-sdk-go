@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -232,10 +233,8 @@ func appendUnique(ss []string, s string) []string {
 	if s == "" {
 		return ss
 	}
-	for _, existing := range ss {
-		if existing == s {
-			return ss
-		}
+	if slices.Contains(ss, s) {
+		return ss
 	}
 	return append(ss, s)
 }
