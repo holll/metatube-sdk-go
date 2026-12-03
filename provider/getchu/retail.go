@@ -160,8 +160,10 @@ func (p *Retail) GetMovieInfoByURL(raw string) (*model.MovieInfo, error) {
 }
 
 func parseRetail(doc *goquery.Document, final *url.URL, id string) (*model.MovieInfo, error) {
-	info := &model.MovieInfo{ID: id, Number: "GETCHURETAIL-" + id, Provider: RetailName, Homepage: retailURL + id,
-		Title: strings.TrimSpace(doc.Find("#soft-title").First().Text()), Actors: []string{}, Genres: []string{}, PreviewImages: []string{}}
+	info := &model.MovieInfo{
+		ID: id, Number: "GETCHURETAIL-" + id, Provider: RetailName, Homepage: retailURL + id,
+		Title: strings.TrimSpace(doc.Find("#soft-title").First().Text()), Actors: []string{}, Genres: []string{}, PreviewImages: []string{},
+	}
 	asset := func(raw string) (string, string) {
 		href := mediaURL(raw, final)
 		u, err := url.Parse(href)

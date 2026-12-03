@@ -45,9 +45,11 @@ func TestKIN8DetailKeepsPublishedMetadata(t *testing.T) {
 					body = `{"avgRating":4.5}`
 					reviews++
 				}
-				return &http.Response{Request: r, StatusCode: http.StatusOK,
+				return &http.Response{
+					Request: r, StatusCode: http.StatusOK,
 					Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
-					Body:   io.NopCloser(strings.NewReader(body))}, nil
+					Body:   io.NopCloser(strings.NewReader(body)),
+				}, nil
 			}))
 			info, err := p.GetMovieInfoByURL(homepage)
 			require.NoError(t, err)

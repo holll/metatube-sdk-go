@@ -23,12 +23,16 @@ func TestGetMovieInfoByURLRefreshesWrongCachedIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		provider, id, homepage, number, cachedHomepage, cachedNumber, html string
 	}{
-		{javbus.Name, "ABC-123", "https://www.javbus.com/ja/ABC-123", "ABC-123",
+		{
+			javbus.Name, "ABC-123", "https://www.javbus.com/ja/ABC-123", "ABC-123",
 			"https://www.javbus.com/ja/ABC-123", "XYZ-999",
-			`<a class="bigImage"><img src="/test.jpg" title="Fixture"></a><div class="col-md-3 info"><p><span>品番:</span><span>ABC-123</span></p></div>`},
-		{fc2db.Name, "4974437", "https://fc2db.net/work/4974437/", "FC2-4974437",
+			`<a class="bigImage"><img src="/test.jpg" title="Fixture"></a><div class="col-md-3 info"><p><span>品番:</span><span>ABC-123</span></p></div>`,
+		},
+		{
+			fc2db.Name, "4974437", "https://fc2db.net/work/4974437/", "FC2-4974437",
 			"https://fc2db.net/work/4922101/", "FC2-4974437",
-			`<meta property="og:image" content="/test.jpg"><h1>[FC2-PPV-4974437] Fixture</h1>`},
+			`<meta property="og:image" content="/test.jpg"><h1>[FC2-PPV-4974437] Fixture</h1>`,
+		},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
 			db, err := database.Open(&database.Config{DSN: filepath.Join(t.TempDir(), "cache.db")})
@@ -52,8 +56,10 @@ func TestGetMovieInfoByURLRefreshesWrongCachedIdentity(t *testing.T) {
 					require.Equal(t, tc.homepage, r.URL.String())
 					details++
 				}
-				return &http.Response{Request: r, StatusCode: http.StatusOK,
-					Header: http.Header{"Content-Type": {mime}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+				return &http.Response{
+					Request: r, StatusCode: http.StatusOK,
+					Header: http.Header{"Content-Type": {mime}}, Body: io.NopCloser(strings.NewReader(body)),
+				}, nil
 			})
 			switch p := e.MustGetMovieProviderByName(tc.provider).(type) {
 			case *javbus.JavBus:

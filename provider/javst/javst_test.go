@@ -50,8 +50,10 @@ func TestMovieDetailAndIndex(t *testing.T) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode([]indexEntry{
-			{Title: "Indexed title", URL: server.URL + indexedPath, Code: "SVDVD-089", Cover: fullCover, Front: frontCover,
-				ReleaseDate: "2009-02-05", Actress: []string{"持田茜"}},
+			{
+				Title: "Indexed title", URL: server.URL + indexedPath, Code: "SVDVD-089", Cover: fullCover, Front: frontCover,
+				ReleaseDate: "2009-02-05", Actress: []string{"持田茜"},
+			},
 			{Title: "Invalid entry", URL: "https://example.org" + indexedPath, Code: "SVDVD-089"},
 		})
 	})
